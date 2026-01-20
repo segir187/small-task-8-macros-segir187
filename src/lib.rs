@@ -42,6 +42,12 @@ pub fn derive(input: TokenStream) -> TokenStream {
                     self
                 }
             )*
+
+            pub fn build(&mut self) -> ::std::result::Result<#struct_name, ::std::boxed::Box<dyn ::std::error::Error>> {
+                ::std::result::Result::Ok(#struct_name {
+                    #( #field_names: self.#field_names.clone().ok_or("Field not set")?, )*
+                })
+            }
         }
 
         impl #struct_name {
