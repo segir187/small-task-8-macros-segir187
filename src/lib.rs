@@ -6,8 +6,8 @@ use quote::quote;
 pub fn derive(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as DeriveInput);
 
-    let name = &ast.ident;
-    let builder_name = syn::Ident::new(&format!("{}Builder", name), name.span());
+    let struct_name = &ast.ident;
+    let builder_name = syn::Ident::new(&format!("{}Builder", struct_name), struct_name.span());
 
     let fields = match &ast.data {
         syn::Data::Struct(data) => {
@@ -33,6 +33,14 @@ pub fn derive(input: TokenStream) -> TokenStream {
     let builder = quote! {
         struct #builder_name {
             #( #field_names: ::std::option::Option<#field_types>, )*
+        }
+
+        impl #struct_name {
+            pub fn builder() -> #builder_name {
+                #builder_name {
+                    #( #field_names: ::std::option::Option::None, )*
+                }
+            }
         }
     };
 
