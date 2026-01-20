@@ -30,9 +30,18 @@ pub fn derive(input: TokenStream) -> TokenStream {
     let field_names: Vec<_> = fields.iter().map(|f| f.ident.as_ref().unwrap()).collect();
     let field_types: Vec<_> = fields.iter().map(|f| &f.ty).collect();
 
-    let builder = quote! {
+    let expanded = quote! {
         struct #builder_name {
             #( #field_names: ::std::option::Option<#field_types>, )*
+        }
+
+        impl #builder_name {
+            #(
+                pub fn #field_names(&mut self, #field_names: #field_types) -> &mut Self {
+                    self.#field_names = ::std::option::Option::Some(#field_names);
+                    self
+                }
+            )*
         }
 
         impl #struct_name {
@@ -44,5 +53,5 @@ pub fn derive(input: TokenStream) -> TokenStream {
         }
     };
 
-    builder.into()
+    expanded.into()
 }
