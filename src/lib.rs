@@ -1,8 +1,40 @@
 use proc_macro::TokenStream;
+use syn::{parse_macro_input, DeriveInput};
+use quote::quote;
 
 #[proc_macro_derive(Builder)]
 pub fn derive(input: TokenStream) -> TokenStream {
-    let _ = input;
+    let ast = parse_macro_input!(input as DeriveInput);
 
-    unimplemented!()
+    let name = &ast.ident;
+    let builder_name = syn::Ident::new(&format!("{}Builder", name), name.span());
+
+    let fields = match &ast.data {
+        syn::Data::Struct(data) => {
+            match &data.fields {
+                syn::Fields::Named(fields) => &fields.named,
+                _ => {
+                    return syn::Error::new_spanned(&ast, "Builder only supports structs with named fields")
+                        .to_compile_error()
+                        .into();
+                }
+            }
+        }
+        _ => {
+            return syn::Error::new_spanned(&ast, "Only structs are supported")
+                .to_compile_error()
+                .into();
+        }
+    };
+
+    let field_names: Vec<_> = fields.iter().map(|f| f.ident.as_ref().unwrap()).collect();
+    let field_types: Vec<_> = fields.iter().map(|f| &f.ty).collect();
+
+    let builder = quote! {
+        struct #builder_name {
+            #( #field_names: ::std::option::Option<#field_types>, )*
+        }
+    };
+
+    builder.into()
 }
