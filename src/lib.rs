@@ -16,18 +16,22 @@ fn is_option(ty: &syn::Type) -> bool {
 }
 
 fn unwrap_inner_type<'a>(ty: &'a syn::Type, type_name: &str) -> Option<&'a syn::Type> {
-    if let syn::Type::Path(type_path) = ty {
-        if let Some(segment) = type_path.path.segments.last() {
-            if segment.ident == type_name {
-                if let syn::PathArguments::AngleBracketed(args) = &segment.arguments {
-                    if let Some(syn::GenericArgument::Type(inner_ty)) = args.args.first() {
-                        return Some(inner_ty);
-                    }
-                }
-            }
-        }
+    let type_path = match ty {
+        syn::Type::Path(type_path) => type_path,
+        _ => return None,
+    };
+    let segment = type_path.path.segments.last()?;
+    if segment.ident != type_name {
+        return None;
     }
-    None
+    let args = match &segment.arguments {
+        syn::PathArguments::AngleBracketed(args) => args,
+        _ => return None,
+    };
+    match args.args.first() {
+        Some(syn::GenericArgument::Type(inner_ty)) => Some(inner_ty),
+        _ => None,
+    }
 }
 
 fn option_inner_type(ty: &syn::Type) -> Option<&syn::Type> {
