@@ -1,6 +1,6 @@
 use proc_macro::TokenStream;
-use syn::{parse_macro_input, DeriveInput};
 use quote::quote;
+use syn::{parse_macro_input, DeriveInput};
 
 fn is_type(ty: &syn::Type, type_name: &str) -> bool {
     if let syn::Type::Path(type_path) = ty {
@@ -77,7 +77,9 @@ fn each_name(field: &syn::Field) -> Option<syn::Ident> {
     None
 }
 
-fn validate_builder_attributes(fields: &syn::punctuated::Punctuated<syn::Field, syn::token::Comma>) -> Result<(), syn::Error> {
+fn validate_builder_attributes(
+    fields: &syn::punctuated::Punctuated<syn::Field, syn::token::Comma>,
+) -> Result<(), syn::Error> {
     for field in fields {
         let mut each_count = 0;
         for attr in &field.attrs {
@@ -93,16 +95,28 @@ fn validate_builder_attributes(fields: &syn::punctuated::Punctuated<syn::Field, 
                     if nv.path.is_ident("each") {
                         each_count += 1;
                         if each_count > 1 {
-                            return Err(syn::Error::new_spanned(attr, "duplicate builder(each) attribute"));
+                            return Err(syn::Error::new_spanned(
+                                attr,
+                                "duplicate builder(each) attribute",
+                            ));
                         }
                         if !matches!(&nv.lit, syn::Lit::Str(_)) {
-                            return Err(syn::Error::new_spanned(&nv.lit, "builder(each) value must be a string literal"));
+                            return Err(syn::Error::new_spanned(
+                                &nv.lit,
+                                "builder(each) value must be a string literal",
+                            ));
                         }
                     } else {
-                        return Err(syn::Error::new_spanned(&meta_list, "expected `builder(each = \"...\")`"));
+                        return Err(syn::Error::new_spanned(
+                            &meta_list,
+                            "expected `builder(each = \"...\")`",
+                        ));
                     }
                 } else {
-                    return Err(syn::Error::new_spanned(&meta_list, "expected `builder(each = \"...\")`"));
+                    return Err(syn::Error::new_spanned(
+                        &meta_list,
+                        "expected `builder(each = \"...\")`",
+                    ));
                 }
             }
         }
@@ -118,16 +132,17 @@ pub fn derive(input: TokenStream) -> TokenStream {
     let builder_name = syn::Ident::new(&format!("{}Builder", struct_name), struct_name.span());
 
     let fields = match &ast.data {
-        syn::Data::Struct(data) => {
-            match &data.fields {
-                syn::Fields::Named(fields) => &fields.named,
-                _ => {
-                    return syn::Error::new_spanned(&ast, "Builder only supports structs with named fields")
-                        .to_compile_error()
-                        .into();
-                }
+        syn::Data::Struct(data) => match &data.fields {
+            syn::Fields::Named(fields) => &fields.named,
+            _ => {
+                return syn::Error::new_spanned(
+                    &ast,
+                    "Builder only supports structs with named fields",
+                )
+                .to_compile_error()
+                .into();
             }
-        }
+        },
         _ => {
             return syn::Error::new_spanned(&ast, "Only structs are supported")
                 .to_compile_error()
