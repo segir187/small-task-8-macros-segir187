@@ -128,6 +128,25 @@ fn validate_builder_attributes(
     Ok(())
 }
 
+fn extract_fields(
+    ast: &DeriveInput,
+) -> Result<&syn::punctuated::Punctuated<syn::Field, syn::token::Comma>, TokenStream> {
+    match &ast.data {
+        syn::Data::Struct(data) => match &data.fields {
+            syn::Fields::Named(fields) => Ok(&fields.named),
+            _ => Err(syn::Error::new_spanned(
+                ast,
+                "Builder only supports structs with named fields",
+            )
+            .to_compile_error()
+            .into()),
+        },
+        _ => Err(syn::Error::new_spanned(ast, "Only structs are supported")
+            .to_compile_error()
+            .into()),
+    }
+}
+
 #[proc_macro_derive(Builder, attributes(builder))]
 pub fn derive(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as DeriveInput);
@@ -135,23 +154,9 @@ pub fn derive(input: TokenStream) -> TokenStream {
     let struct_name = &ast.ident;
     let builder_name = syn::Ident::new(&format!("{}Builder", struct_name), struct_name.span());
 
-    let fields = match &ast.data {
-        syn::Data::Struct(data) => match &data.fields {
-            syn::Fields::Named(fields) => &fields.named,
-            _ => {
-                return syn::Error::new_spanned(
-                    &ast,
-                    "Builder only supports structs with named fields",
-                )
-                .to_compile_error()
-                .into();
-            }
-        },
-        _ => {
-            return syn::Error::new_spanned(&ast, "Only structs are supported")
-                .to_compile_error()
-                .into();
-        }
+    let fields = match extract_fields(&ast) {
+        Ok(f) => f,
+        Err(e) => return e,
     };
 
     if let Err(e) = validate_builder_attributes(fields) {
