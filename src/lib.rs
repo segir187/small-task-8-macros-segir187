@@ -221,6 +221,31 @@ fn builder_setters(
     quote! { #( #setters )* }
 }
 
+fn build_function(
+    struct_name: &syn::Ident,
+    fields: &syn::punctuated::Punctuated<syn::Field, syn::token::Comma>,
+) -> proc_macro2::TokenStream {
+    let build_fields = fields.iter().map(|f| {
+        let name = f.ident.as_ref().unwrap();
+        let ty = &f.ty;
+        if is_option(ty) {
+            quote! { #name: self.#name.clone() }
+        } else if is_vec(ty) && each_name(f).is_some() {
+            quote! { #name: self.#name.clone().unwrap_or(::std::vec::Vec::new()) }
+        } else {
+            quote! { #name: self.#name.clone().ok_or(concat!("Field ", stringify!(#name), " is not set"))? }
+        }
+    });
+
+    quote! {
+        pub fn build(&mut self) -> ::std::result::Result<#struct_name, ::std::boxed::Box<dyn ::std::error::Error>> {
+            ::std::result::Result::Ok(#struct_name {
+                #( #build_fields, )*
+            })
+        }
+    }
+}
+
 #[proc_macro_derive(Builder, attributes(builder))]
 pub fn derive(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as DeriveInput);
@@ -241,22 +266,7 @@ pub fn derive(input: TokenStream) -> TokenStream {
 
     let builder_struct = builder_struct(&builder_name, fields);
     let setters = builder_setters(fields);
-
-    let build_fields = fields.iter().map(|f| {
-        let name = f.ident.as_ref().unwrap();
-        let ty = &f.ty;
-        if is_option(ty) {
-            quote! { #name: self.#name.clone() }
-        } else if is_vec(ty) && each_name(f).is_some() {
-            quote! {
-                #name: self.#name.clone().unwrap_or(::std::vec::Vec::new())
-            }
-        } else {
-            quote! {
-                #name: self.#name.clone().ok_or(concat!("Field ", stringify!(#name), " is not set"))?
-            }
-        }
-    });
+    let build_function = build_function(struct_name, fields);
 
     let expanded = quote! {
         #builder_struct
@@ -264,11 +274,7 @@ pub fn derive(input: TokenStream) -> TokenStream {
         impl #builder_name {
             #setters
 
-            pub fn build(&mut self) -> ::std::result::Result<#struct_name, ::std::boxed::Box<dyn ::std::error::Error>> {
-                ::std::result::Result::Ok(#struct_name {
-                    #( #build_fields, )*
-                })
-            }
+            #build_function
         }
 
         impl #struct_name {
