@@ -246,6 +246,19 @@ fn build_function(
     }
 }
 
+fn builder_init(
+    builder_name: &syn::Ident,
+    field_names: &[&syn::Ident],
+) -> proc_macro2::TokenStream {
+    quote! {
+        pub fn builder() -> #builder_name {
+            #builder_name {
+                #( #field_names: ::std::option::Option::None, )*
+            }
+        }
+    }
+}
+
 #[proc_macro_derive(Builder, attributes(builder))]
 pub fn derive(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as DeriveInput);
@@ -267,6 +280,7 @@ pub fn derive(input: TokenStream) -> TokenStream {
     let builder_struct = builder_struct(&builder_name, fields);
     let setters = builder_setters(fields);
     let build_function = build_function(struct_name, fields);
+    let builder_init = builder_init(&builder_name, &field_names);
 
     let expanded = quote! {
         #builder_struct
@@ -278,11 +292,7 @@ pub fn derive(input: TokenStream) -> TokenStream {
         }
 
         impl #struct_name {
-            pub fn builder() -> #builder_name {
-                #builder_name {
-                    #( #field_names: ::std::option::Option::None, )*
-                }
-            }
+            #builder_init
         }
     };
 
