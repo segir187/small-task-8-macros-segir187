@@ -147,33 +147,9 @@ fn extract_fields(
     }
 }
 
-#[proc_macro_derive(Builder, attributes(builder))]
-pub fn derive(input: TokenStream) -> TokenStream {
-    let ast = parse_macro_input!(input as DeriveInput);
-
-    let struct_name = &ast.ident;
-    let builder_name = syn::Ident::new(&format!("{}Builder", struct_name), struct_name.span());
-
-    let fields = match extract_fields(&ast) {
-        Ok(f) => f,
-        Err(e) => return e,
-    };
-
-    if let Err(e) = validate_builder_attributes(fields) {
-        return e.to_compile_error().into();
-    }
-
-    let field_names: Vec<_> = fields.iter().map(|f| f.ident.as_ref().unwrap()).collect();
-
-    let builder_field_types = fields.iter().map(|f| {
-        let ty = &f.ty;
-        if let Some(inner_ty) = option_inner_type(ty) {
-            quote! { ::std::option::Option<#inner_ty> }
-        } else {
-            quote! { ::std::option::Option<#ty> }
-        }
-    });
-
+fn builder_setters(
+    fields: &syn::punctuated::Punctuated<syn::Field, syn::token::Comma>,
+) -> proc_macro2::TokenStream {
     let setters = fields.iter().map(|f| {
         let name = f.ident.as_ref().unwrap();
         let ty = &f.ty;
@@ -221,6 +197,37 @@ pub fn derive(input: TokenStream) -> TokenStream {
             }
         }
     });
+    quote! { #( #setters )* }
+}
+
+#[proc_macro_derive(Builder, attributes(builder))]
+pub fn derive(input: TokenStream) -> TokenStream {
+    let ast = parse_macro_input!(input as DeriveInput);
+
+    let struct_name = &ast.ident;
+    let builder_name = syn::Ident::new(&format!("{}Builder", struct_name), struct_name.span());
+
+    let fields = match extract_fields(&ast) {
+        Ok(f) => f,
+        Err(e) => return e,
+    };
+
+    if let Err(e) = validate_builder_attributes(fields) {
+        return e.to_compile_error().into();
+    }
+
+    let field_names: Vec<_> = fields.iter().map(|f| f.ident.as_ref().unwrap()).collect();
+
+    let builder_field_types = fields.iter().map(|f| {
+        let ty = &f.ty;
+        if let Some(inner_ty) = option_inner_type(ty) {
+            quote! { ::std::option::Option<#inner_ty> }
+        } else {
+            quote! { ::std::option::Option<#ty> }
+        }
+    });
+
+    let setters = builder_setters(fields);
 
     let build_fields = fields.iter().map(|f| {
         let name = f.ident.as_ref().unwrap();
@@ -244,7 +251,7 @@ pub fn derive(input: TokenStream) -> TokenStream {
         }
 
         impl #builder_name {
-            #( #setters )*
+            #setters
 
             pub fn build(&mut self) -> ::std::result::Result<#struct_name, ::std::boxed::Box<dyn ::std::error::Error>> {
                 ::std::result::Result::Ok(#struct_name {
