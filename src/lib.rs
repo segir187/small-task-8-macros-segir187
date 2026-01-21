@@ -147,6 +147,27 @@ fn extract_fields(
     }
 }
 
+fn builder_struct(
+    builder_name: &syn::Ident,
+    fields: &syn::punctuated::Punctuated<syn::Field, syn::token::Comma>,
+) -> proc_macro2::TokenStream {
+    let field_defs = fields.iter().map(|f| {
+        let name = f.ident.as_ref().unwrap();
+        let ty = &f.ty;
+        let builder_ty = if let Some(inner_ty) = option_inner_type(ty) {
+            quote! { ::std::option::Option<#inner_ty> }
+        } else {
+            quote! { ::std::option::Option<#ty> }
+        };
+        quote! { #name: #builder_ty }
+    });
+    quote! {
+        struct #builder_name {
+            #( #field_defs, )*
+        }
+    }
+}
+
 fn builder_setters(
     fields: &syn::punctuated::Punctuated<syn::Field, syn::token::Comma>,
 ) -> proc_macro2::TokenStream {
@@ -218,15 +239,7 @@ pub fn derive(input: TokenStream) -> TokenStream {
 
     let field_names: Vec<_> = fields.iter().map(|f| f.ident.as_ref().unwrap()).collect();
 
-    let builder_field_types = fields.iter().map(|f| {
-        let ty = &f.ty;
-        if let Some(inner_ty) = option_inner_type(ty) {
-            quote! { ::std::option::Option<#inner_ty> }
-        } else {
-            quote! { ::std::option::Option<#ty> }
-        }
-    });
-
+    let builder_struct = builder_struct(&builder_name, fields);
     let setters = builder_setters(fields);
 
     let build_fields = fields.iter().map(|f| {
@@ -246,9 +259,7 @@ pub fn derive(input: TokenStream) -> TokenStream {
     });
 
     let expanded = quote! {
-        struct #builder_name {
-            #( #field_names: #builder_field_types, )*
-        }
+        #builder_struct
 
         impl #builder_name {
             #setters
