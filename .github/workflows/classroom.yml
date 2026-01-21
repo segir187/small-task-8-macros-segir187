@@ -1,0 +1,41 @@
+﻿name: Autograding Tests
+'on':
+- push
+- repository_dispatch
+permissions:
+  checks: write
+  actions: read
+  contents: read
+jobs:
+  run-autograding-tests:
+    runs-on: ubuntu-latest
+    if: github.actor != 'github-classroom[bot]'
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    - name: Test
+      id: test
+      uses: classroom-resources/autograding-command-grader@v1
+      with:
+        test-name: Test
+        setup-command: ''
+        command: cargo test
+        timeout: 1
+        max-score: 1
+    - name: Fmt & Clippy
+      id: fmt-clippy
+      uses: classroom-resources/autograding-command-grader@v1
+      with:
+        test-name: Fmt & Clippy
+        setup-command: ''
+        command: cargo fmt --check &&  cargo clippy --all-targets --all-features --
+          -D warnings
+        timeout: 1
+        max-score: 1
+    - name: Autograding Reporter
+      uses: classroom-resources/autograding-grading-reporter@v1
+      env:
+        TEST_RESULTS: "${{steps.test.outputs.result}}"
+        FMT-CLIPPY_RESULTS: "${{steps.fmt-clippy.outputs.result}}"
+      with:
+        runners: test,fmt-clippy
