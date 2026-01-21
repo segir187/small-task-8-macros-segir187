@@ -147,7 +147,7 @@ fn extract_fields(
     }
 }
 
-fn builder_struct(
+fn make_builder_struct(
     builder_name: &syn::Ident,
     fields: &syn::punctuated::Punctuated<syn::Field, syn::token::Comma>,
 ) -> proc_macro2::TokenStream {
@@ -168,7 +168,7 @@ fn builder_struct(
     }
 }
 
-fn builder_setters(
+fn make_builder_setters(
     fields: &syn::punctuated::Punctuated<syn::Field, syn::token::Comma>,
 ) -> proc_macro2::TokenStream {
     let setters = fields.iter().map(|f| {
@@ -221,7 +221,7 @@ fn builder_setters(
     quote! { #( #setters )* }
 }
 
-fn build_function(
+fn make_build_func(
     struct_name: &syn::Ident,
     fields: &syn::punctuated::Punctuated<syn::Field, syn::token::Comma>,
 ) -> proc_macro2::TokenStream {
@@ -246,10 +246,12 @@ fn build_function(
     }
 }
 
-fn builder_init(
+fn make_builder_func(
     builder_name: &syn::Ident,
-    field_names: &[&syn::Ident],
+    fields: &syn::punctuated::Punctuated<syn::Field, syn::token::Comma>,
 ) -> proc_macro2::TokenStream {
+    let field_names: Vec<_> = fields.iter().map(|f| f.ident.as_ref().unwrap()).collect();
+
     quote! {
         pub fn builder() -> #builder_name {
             #builder_name {
@@ -275,24 +277,19 @@ pub fn derive(input: TokenStream) -> TokenStream {
         return e.to_compile_error().into();
     }
 
-    let field_names: Vec<_> = fields.iter().map(|f| f.ident.as_ref().unwrap()).collect();
-
-    let builder_struct = builder_struct(&builder_name, fields);
-    let setters = builder_setters(fields);
-    let build_function = build_function(struct_name, fields);
-    let builder_init = builder_init(&builder_name, &field_names);
+    let builder_struct = make_builder_struct(&builder_name, fields);
+    let setters = make_builder_setters(fields);
+    let build_func = make_build_func(struct_name, fields);
+    let builder_func = make_builder_func(&builder_name, fields);
 
     let expanded = quote! {
         #builder_struct
-
         impl #builder_name {
             #setters
-
-            #build_function
+            #build_func
         }
-
         impl #struct_name {
-            #builder_init
+            #builder_func
         }
     };
 
